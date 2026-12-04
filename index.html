@@ -20,6 +20,7 @@
           <button class="nav-link" data-view="triggers">Triggers</button>
           <button class="nav-link" data-view="buttons">Buttons</button>
           <button class="nav-link" data-view="levels">Levels</button>
+          <button class="nav-link" data-view="motorcycle">Moto</button>
         </nav>
         <div class="topbar-right">
           <span class="live-dot" aria-hidden="true"></span>
@@ -337,6 +338,30 @@
               </div>
             </section>
           </div>
+        </div>
+
+        <div class="view-panel" id="motorcycle-view">
+          <section class="detail-heading">
+            <p class="eyebrow">ARCADE RIDE · CONTROLLER GAME</p>
+            <h2>Motorcycle run</h2>
+            <p>Steer through traffic with the left stick, accelerate with RT, and brake with LT.</p>
+          </section>
+          <section class="motorcycle-game">
+            <div class="motorcycle-hud">
+              <div class="motorcycle-stat"><span>SPEED</span><strong><b id="motorcycle-speed">0</b> <small>KM/H</small></strong></div>
+              <div class="motorcycle-stat"><span>DISTANCE</span><strong><b id="motorcycle-distance">0</b> <small>M</small></strong></div>
+              <div class="motorcycle-stat"><span>TRAFFIC HITS</span><strong id="motorcycle-hits">0</strong></div>
+              <button class="motorcycle-start" id="motorcycle-start" type="button">Start ride</button>
+            </div>
+            <canvas id="motorcycle-canvas" width="960" height="540" aria-label="Top-down motorcycle road game"></canvas>
+            <p class="motorcycle-status" id="motorcycle-status" aria-live="polite">Ready. Start a ride, then use your controller or keyboard.</p>
+            <div class="motorcycle-controls">
+              <span>LEFT STICK <b>STEER</b></span>
+              <span>RT <b>ACCELERATE</b></span>
+              <span>LT <b>BRAKE</b></span>
+              <span>KEYBOARD <b>A/D · W · S</b></span>
+            </div>
+          </section>
         </div>
       </main>
       <footer><span>CONTROLLER LAB <i>·</i> LOCAL INPUT TESTER</span><span>Values are read locally by your browser.</span></footer>

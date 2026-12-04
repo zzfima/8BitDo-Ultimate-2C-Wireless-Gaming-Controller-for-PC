@@ -24,6 +24,22 @@ const audioState = {
   voiceEnabled: false,
 };
 
+const rideState = {
+  active: false,
+  context: null,
+  width: 0,
+  height: 0,
+  speed: 0,
+  distance: 0,
+  bikeOffset: 0,
+  steering: 0,
+  hits: 0,
+  obstacles: [],
+  nextObstacleAt: 180,
+  lastTimestamp: 0,
+  keys: new Set(),
+};
+
 const musicNotes = [261.63, 329.63, 392, 523.25, 392, 329.63, 293.66, 349.23, 440, 587.33, 440, 349.23];
 
 const stickLevels = [
@@ -159,6 +175,204 @@ function toggleVoice() {
     ? "Voice cues on"
     : audioState.musicEnabled ? "Music on" : "Audio off";
   if (audioState.voiceEnabled) speak("Voice cues enabled.");
+}
+
+function resizeMotorcycleCanvas() {
+  const canvas = $("motorcycle-canvas");
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * scale);
+  canvas.height = Math.round(rect.height * scale);
+  rideState.context = canvas.getContext("2d");
+  rideState.context.setTransform(scale, 0, 0, scale, 0, 0);
+  rideState.width = rect.width;
+  rideState.height = rect.height;
+  drawMotorcycleScene();
+}
+
+function drawMotorcycleScene() {
+  const { context: ctx, width, height } = rideState;
+  if (!ctx || !width || !height) return;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#183522";
+  ctx.fillRect(0, 0, width, height);
+
+  const roadLeft = width * 0.18;
+  const roadWidth = width * 0.64;
+  const roadRight = roadLeft + roadWidth;
+  const flow = (rideState.distance * 1.4) % 76;
+  for (let y = flow - 76; y < height + 76; y += 76) {
+    ctx.fillStyle = "#21452b";
+    ctx.fillRect(width * 0.04, y, width * 0.09, 34);
+    ctx.fillRect(width * 0.87, y + 38, width * 0.09, 34);
+  }
+
+  ctx.fillStyle = "#c9c8b0";
+  ctx.fillRect(roadLeft - 12, 0, roadWidth + 24, height);
+  ctx.fillStyle = "#30333b";
+  ctx.fillRect(roadLeft, 0, roadWidth, height);
+  ctx.fillStyle = "#f4ead1";
+  ctx.fillRect(roadLeft + 5, 0, 3, height);
+  ctx.fillRect(roadRight - 8, 0, 3, height);
+
+  ctx.fillStyle = "#d9d4bd";
+  for (let y = flow - 76; y < height + 76; y += 76) {
+    ctx.fillRect(width / 2 - 2, y, 4, 38);
+  }
+
+  const bikeY = height * 0.78;
+  const bikeX = width / 2 + rideState.bikeOffset * roadWidth * 0.5;
+  const lookAhead = 220;
+  for (const obstacle of rideState.obstacles) {
+    if (obstacle.hit) continue;
+    const distanceAhead = obstacle.distance - rideState.distance;
+    const y = height * 0.18 +
+      (lookAhead - distanceAhead) * ((bikeY - height * 0.18) / lookAhead);
+    if (y < -40 || y > height + 40) continue;
+
+    const x = width / 2 + obstacle.lane * roadWidth * 0.5;
+    const carWidth = roadWidth * 0.16;
+    const carHeight = Math.max(34, height * 0.105);
+    ctx.fillStyle = "#151920";
+    ctx.fillRect(x - carWidth * 0.58, y - carHeight * 0.34, carWidth * 0.2, carHeight * 0.28);
+    ctx.fillRect(x + carWidth * 0.38, y - carHeight * 0.34, carWidth * 0.2, carHeight * 0.28);
+    ctx.fillRect(x - carWidth * 0.58, y + carHeight * 0.08, carWidth * 0.2, carHeight * 0.28);
+    ctx.fillRect(x + carWidth * 0.38, y + carHeight * 0.08, carWidth * 0.2, carHeight * 0.28);
+    ctx.fillStyle = obstacle.color;
+    ctx.fillRect(x - carWidth * 0.42, y - carHeight * 0.5, carWidth * 0.84, carHeight);
+    ctx.fillStyle = "#a9d8e8";
+    ctx.fillRect(x - carWidth * 0.28, y - carHeight * 0.3, carWidth * 0.56, carHeight * 0.2);
+    ctx.fillStyle = "#f0c66c";
+    ctx.fillRect(x - carWidth * 0.32, y + carHeight * 0.38, carWidth * 0.2, 4);
+    ctx.fillRect(x + carWidth * 0.12, y + carHeight * 0.38, carWidth * 0.2, 4);
+  }
+
+  ctx.save();
+  ctx.translate(bikeX, bikeY);
+  ctx.rotate(rideState.steering * 0.12);
+  ctx.fillStyle = "#101318";
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 13, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#07090c";
+  ctx.fillRect(-5, -28, 10, 17);
+  ctx.fillRect(-5, 13, 10, 18);
+  ctx.fillStyle = "#e64858";
+  ctx.beginPath();
+  ctx.ellipse(0, -3, 9, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#e8d7b4";
+  ctx.beginPath();
+  ctx.arc(0, -2, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff2aa";
+  ctx.fillRect(-3, -23, 6, 4);
+  ctx.restore();
+
+  if (!rideState.active) {
+    ctx.fillStyle = "#090b14bb";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#f4f5f8";
+    ctx.textAlign = "center";
+    ctx.font = "600 22px 'DM Sans', sans-serif";
+    ctx.fillText("READY TO RIDE?", width / 2, height / 2 - 8);
+    ctx.fillStyle = "#24e3c1";
+    ctx.font = "11px 'DM Mono', monospace";
+    ctx.fillText("PRESS START RIDE", width / 2, height / 2 + 19);
+  }
+}
+
+function startMotorcycleRide() {
+  rideState.active = true;
+  rideState.speed = 0;
+  rideState.distance = 0;
+  rideState.bikeOffset = 0;
+  rideState.steering = 0;
+  rideState.hits = 0;
+  rideState.obstacles = [];
+  rideState.nextObstacleAt = 180;
+  rideState.lastTimestamp = 0;
+  $("motorcycle-speed").textContent = "0";
+  $("motorcycle-distance").textContent = "0";
+  $("motorcycle-hits").textContent = "0";
+  $("motorcycle-start").textContent = "Restart ride";
+  $("motorcycle-status").textContent = "Ride started. RT accelerates, LT brakes, and the left stick steers.";
+  speak("Ride started. Use the left stick to steer, RT to accelerate, and LT to brake.");
+  drawMotorcycleScene();
+}
+
+function updateMotorcycleRide(steering, brake, throttle, timestamp) {
+  if (!document.querySelector("#motorcycle-view").classList.contains("active")) {
+    rideState.lastTimestamp = timestamp;
+    return;
+  }
+  if (!rideState.active) return;
+
+  const elapsed = rideState.lastTimestamp
+    ? Math.min((timestamp - rideState.lastTimestamp) / 1000, 0.05)
+    : 0;
+  rideState.lastTimestamp = timestamp;
+  rideState.steering = steering;
+  rideState.bikeOffset = Math.max(-1.05, Math.min(1.05,
+    rideState.bikeOffset + steering * elapsed * (0.72 + rideState.speed / 180 * 0.35)));
+  rideState.speed = Math.max(0, Math.min(180,
+    rideState.speed + throttle * 88 * elapsed - brake * 150 * elapsed - 9 * elapsed));
+  if (Math.abs(rideState.bikeOffset) > 0.82) {
+    rideState.speed = Math.max(0, rideState.speed - 38 * elapsed);
+  }
+  rideState.distance += rideState.speed / 3.6 * elapsed;
+
+  const lanes = [-0.56, 0, 0.56];
+  const colors = ["#4c82d8", "#db8840", "#4d9d76", "#ae75c7"];
+  while (rideState.nextObstacleAt <= rideState.distance + 220) {
+    rideState.obstacles.push({
+      distance: rideState.nextObstacleAt,
+      lane: lanes[Math.floor(Math.random() * lanes.length)],
+      color: colors[Math.floor(Math.random() * colors.length)],
+      hit: false,
+    });
+    rideState.nextObstacleAt += 230 + Math.random() * 100;
+  }
+
+  for (const obstacle of rideState.obstacles) {
+    if (!obstacle.hit &&
+        Math.abs(rideState.distance - obstacle.distance) < 7 &&
+        Math.abs(rideState.bikeOffset - obstacle.lane) < 0.18) {
+      obstacle.hit = true;
+      rideState.hits += 1;
+      rideState.speed *= 0.35;
+      $("motorcycle-hits").textContent = String(rideState.hits);
+      $("motorcycle-status").textContent = "Traffic hit. Slow down and steer around the next vehicle.";
+      speak("Watch out. Traffic hit.");
+    }
+  }
+  rideState.obstacles = rideState.obstacles.filter(
+    (obstacle) => rideState.distance <= obstacle.distance + 20,
+  );
+
+  $("motorcycle-speed").textContent = String(Math.round(rideState.speed));
+  $("motorcycle-distance").textContent = String(Math.floor(rideState.distance));
+  if (rideState.distance >= 1800) {
+    rideState.active = false;
+    $("motorcycle-status").textContent = `Finish line! You rode ${Math.floor(rideState.distance)} meters with ${rideState.hits} traffic hits.`;
+    $("motorcycle-start").textContent = "Ride again";
+    speak("Finish line. Ride complete.");
+  }
+  drawMotorcycleScene();
+}
+
+function updateMotorcycleKeys(event, pressed) {
+  const key = event.key.toLowerCase();
+  const controlledKeys = ["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", " "];
+  if (!controlledKeys.includes(key)) return;
+  if (pressed) rideState.keys.add(key);
+  else rideState.keys.delete(key);
+  if (document.querySelector("#motorcycle-view").classList.contains("active")) {
+    event.preventDefault();
+  }
 }
 
 const buttonNames = {
@@ -911,6 +1125,21 @@ function animationFrame(timestamp) {
       listGamepads();
     }
   }
+  const ridePad = state.gamepad ? navigator.getGamepads()[state.selectedIndex] : null;
+  const [rideBrake, rideThrottle] = ridePad ? getTriggerValues(ridePad) : [0, 0];
+  const steerLeft = rideState.keys.has("a") || rideState.keys.has("arrowleft");
+  const steerRight = rideState.keys.has("d") || rideState.keys.has("arrowright");
+  const keyboardSteer = Number(steerRight) - Number(steerLeft);
+  const steering = steerLeft || steerRight
+    ? keyboardSteer
+    : ridePad ? axisValue(ridePad, 0) : 0;
+  const brake = Math.max(rideBrake, Number(
+    rideState.keys.has("s") || rideState.keys.has("arrowdown") || rideState.keys.has(" "),
+  ));
+  const throttle = Math.max(rideThrottle, Number(
+    rideState.keys.has("w") || rideState.keys.has("arrowup"),
+  ));
+  updateMotorcycleRide(steering, brake, throttle, timestamp);
   requestAnimationFrame(animationFrame);
 }
 
@@ -921,6 +1150,7 @@ function switchView(name) {
   document.querySelectorAll(".view-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === `${name}-view`);
   });
+  if (name === "motorcycle") resizeMotorcycleCanvas();
   requestAnimationFrame(() => drawSticks(
     state.gamepad ? axisValue(state.gamepad, 0) : 0,
     state.gamepad ? axisValue(state.gamepad, 1) : 0,
@@ -953,6 +1183,10 @@ $("calibrate-right").addEventListener("click", startRightStickCalibration);
 $("calibrate-dpad").addEventListener("click", startDpadCalibration);
 $("music-toggle").addEventListener("click", () => { void toggleMusic(); });
 $("voice-toggle").addEventListener("click", toggleVoice);
+$("motorcycle-start").addEventListener("click", startMotorcycleRide);
+window.addEventListener("keydown", (event) => updateMotorcycleKeys(event, true));
+window.addEventListener("keyup", (event) => updateMotorcycleKeys(event, false));
+window.addEventListener("blur", () => rideState.keys.clear());
 $("connect-button").addEventListener("click", () => {
   if (!("getGamepads" in navigator)) {
     $("connection-detail").textContent = "This browser does not support the Gamepad API. Try a current version of Chrome or Edge.";
@@ -974,6 +1208,9 @@ $("reset-button").addEventListener("click", () => {
 window.addEventListener("gamepadconnected", listGamepads);
 window.addEventListener("gamepaddisconnected", listGamepads);
 window.addEventListener("resize", () => {
+  if (document.querySelector("#motorcycle-view").classList.contains("active")) {
+    resizeMotorcycleCanvas();
+  }
   if (state.gamepad) drawSticks(
     axisValue(state.gamepad, 0), axisValue(state.gamepad, 1),
     axisValue(state.gamepad, state.rightAxes[0]), axisValue(state.gamepad, state.rightAxes[1]),
