@@ -21,6 +21,7 @@
           <button class="nav-link" data-view="buttons">Buttons</button>
           <button class="nav-link" data-view="levels">Levels</button>
           <button class="nav-link" data-view="motorcycle">Moto</button>
+          <button class="nav-link" data-view="lean">Lean</button>
         </nav>
         <div class="topbar-right">
           <span class="live-dot" aria-hidden="true"></span>
@@ -360,6 +361,38 @@
               <span>RT <b>ACCELERATE</b></span>
               <span>LT <b>BRAKE</b></span>
               <span>KEYBOARD <b>A/D · W · S</b></span>
+            </div>
+          </section>
+        </div>
+
+        <div class="view-panel" id="lean-view">
+          <section class="detail-heading">
+            <p class="eyebrow">PRECISION CONTROL · REAR-VIEW CHALLENGE</p>
+            <h2>Motorcycle lean trainer</h2>
+            <p>Match each requested lean with the left stick’s horizontal axis, then hold it steady inside the target range.</p>
+          </section>
+          <section class="motorcycle-game lean-game">
+            <div class="motorcycle-hud">
+              <div class="motorcycle-stat"><span>STEP</span><strong id="lean-step">— / 6</strong></div>
+              <div class="motorcycle-stat"><span>REQUESTED LEAN</span><strong id="lean-target-title">Ready</strong></div>
+              <div class="motorcycle-stat"><span>HOLD</span><strong id="lean-hold">0.0 / 1.2 SEC</strong></div>
+              <button class="motorcycle-start" id="lean-start" type="button">Start lean test</button>
+            </div>
+            <canvas id="lean-canvas" width="960" height="540" aria-label="Rear view of a motorcycle leaning with the left stick"></canvas>
+            <div class="lean-meter-wrap" aria-label="Left stick horizontal lean accuracy">
+              <div class="lean-meter-labels"><span>LEAN LEFT</span><strong id="lean-meter-value">0%</strong><span>LEAN RIGHT</span></div>
+              <div class="lean-meter" id="lean-meter">
+                <span class="lean-meter-center"></span>
+                <span class="lean-meter-band" id="lean-meter-band"></span>
+                <span class="lean-meter-marker" id="lean-meter-marker"></span>
+              </div>
+            </div>
+            <p class="motorcycle-status" id="lean-status" aria-live="polite">Start the test and match each requested lean. Keyboard: A/D or ←/→ adjusts by 5% per press.</p>
+            <div class="motorcycle-controls">
+              <span>LEFT STICK X <b>LEAN</b></span>
+              <span>ACCURACY <b>±6%</b></span>
+              <span>HOLD <b>1.2 SEC</b></span>
+              <span>KEYBOARD <b>A/D · 5% STEPS</b></span>
             </div>
           </section>
         </div>

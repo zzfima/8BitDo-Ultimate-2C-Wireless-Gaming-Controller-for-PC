@@ -40,6 +40,29 @@ const rideState = {
   keys: new Set(),
 };
 
+const leanPrompts = [
+  { side: "LEFT", value: -0.35 },
+  { side: "RIGHT", value: 0.55 },
+  { side: "RIGHT", value: 0.3 },
+  { side: "LEFT", value: -0.7 },
+  { side: "LEFT", value: -0.5 },
+  { side: "RIGHT", value: 0.75 },
+];
+const leanTolerance = 0.06;
+const leanHoldDuration = 1.2;
+const leanGame = {
+  active: false,
+  completed: false,
+  step: 0,
+  progress: 0,
+  lastTimestamp: 0,
+  current: 0,
+  keyboardValue: 0,
+  context: null,
+  width: 0,
+  height: 0,
+};
+
 const musicNotes = [261.63, 329.63, 392, 523.25, 392, 329.63, 293.66, 349.23, 440, 587.33, 440, 349.23];
 
 const stickLevels = [
@@ -442,11 +465,252 @@ function updateMotorcycleKeys(event, pressed) {
   const key = event.key.toLowerCase();
   const controlledKeys = ["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", " "];
   if (!controlledKeys.includes(key)) return;
-  if (pressed) rideState.keys.add(key);
-  else rideState.keys.delete(key);
-  if (document.querySelector("#motorcycle-view").classList.contains("active")) {
+  const motorcycleActive = document.querySelector("#motorcycle-view").classList.contains("active");
+  const leanActive = document.querySelector("#lean-view").classList.contains("active");
+  if (motorcycleActive) {
+    if (pressed) rideState.keys.add(key);
+    else rideState.keys.delete(key);
+  }
+  if (leanActive && pressed && ["arrowleft", "a", "arrowright", "d"].includes(key)) {
+    const direction = key === "arrowleft" || key === "a" ? -1 : 1;
+    leanGame.keyboardValue = clamp(leanGame.keyboardValue + direction * 0.05, -1, 1);
+  }
+  if (motorcycleActive || leanActive) {
     event.preventDefault();
   }
+}
+
+function resizeLeanCanvas() {
+  const canvas = $("lean-canvas");
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * scale);
+  canvas.height = Math.round(rect.height * scale);
+  leanGame.context = canvas.getContext("2d");
+  leanGame.context.setTransform(scale, 0, 0, scale, 0, 0);
+  leanGame.width = rect.width;
+  leanGame.height = rect.height;
+  drawLeanScene();
+}
+
+function drawLeanScene() {
+  const { context: ctx, width, height } = leanGame;
+  if (!ctx || !width || !height) return;
+
+  ctx.clearRect(0, 0, width, height);
+  const horizon = height * 0.39;
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, "#111928");
+  sky.addColorStop(1, "#52646a");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, horizon);
+  ctx.fillStyle = "#263b35";
+  ctx.beginPath();
+  ctx.moveTo(0, horizon + 16);
+  ctx.lineTo(width * 0.13, horizon - 29);
+  ctx.lineTo(width * 0.27, horizon + 12);
+  ctx.lineTo(width * 0.44, horizon - 20);
+  ctx.lineTo(width * 0.62, horizon + 9);
+  ctx.lineTo(width * 0.81, horizon - 27);
+  ctx.lineTo(width, horizon + 12);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+
+  const road = ctx.createLinearGradient(0, horizon, 0, height);
+  road.addColorStop(0, "#343940");
+  road.addColorStop(1, "#171b22");
+  ctx.fillStyle = road;
+  ctx.beginPath();
+  ctx.moveTo(width * 0.47, horizon);
+  ctx.lineTo(width * 0.53, horizon);
+  ctx.lineTo(width * 0.91, height);
+  ctx.lineTo(width * 0.09, height);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#d9d4b8";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(width * 0.47, horizon);
+  ctx.lineTo(width * 0.09, height);
+  ctx.moveTo(width * 0.53, horizon);
+  ctx.lineTo(width * 0.91, height);
+  ctx.stroke();
+  for (let index = 0; index < 5; index += 1) {
+    const depth = (index + 1) / 6;
+    const y = horizon + depth * (height - horizon);
+    const dashHeight = 2 + depth * 14;
+    const dashWidth = 1 + depth * 5;
+    ctx.fillStyle = "#ece7d6";
+    ctx.fillRect(width / 2 - dashWidth / 2, y, dashWidth, dashHeight);
+  }
+
+  const scale = Math.min(1.35, Math.max(0.75, height / 420));
+  ctx.save();
+  ctx.translate(width / 2, height * 0.77);
+  ctx.rotate(leanGame.current * 0.3);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = "#080a0dcc";
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 66, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#090b10";
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 13, 51, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#66717b";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 6, 43, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#aeb5bd";
+  ctx.fillRect(-3, -45, 6, 44);
+  ctx.fillStyle = "#202630";
+  ctx.beginPath();
+  ctx.moveTo(-26, -48);
+  ctx.lineTo(-18, -67);
+  ctx.lineTo(18, -67);
+  ctx.lineTo(26, -48);
+  ctx.lineTo(18, -34);
+  ctx.lineTo(-18, -34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#d84b56";
+  ctx.beginPath();
+  ctx.moveTo(-17, -63);
+  ctx.lineTo(-11, -81);
+  ctx.lineTo(11, -81);
+  ctx.lineTo(17, -63);
+  ctx.lineTo(25, -46);
+  ctx.lineTo(15, -39);
+  ctx.lineTo(-15, -39);
+  ctx.lineTo(-25, -46);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#f36a63";
+  ctx.fillRect(-8, -49, 16, 6);
+
+  ctx.fillStyle = "#11151c";
+  ctx.beginPath();
+  ctx.moveTo(-21, -77);
+  ctx.lineTo(-31, -99);
+  ctx.lineTo(-21, -116);
+  ctx.lineTo(21, -116);
+  ctx.lineTo(31, -99);
+  ctx.lineTo(21, -77);
+  ctx.lineTo(12, -65);
+  ctx.lineTo(-12, -65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#2b323c";
+  ctx.beginPath();
+  ctx.ellipse(0, -124, 19, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#56616d";
+  ctx.beginPath();
+  ctx.ellipse(0, -130, 13, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#171b22";
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-18, -103);
+  ctx.lineTo(-37, -79);
+  ctx.lineTo(-47, -83);
+  ctx.moveTo(18, -103);
+  ctx.lineTo(37, -79);
+  ctx.lineTo(47, -83);
+  ctx.stroke();
+  ctx.restore();
+
+  if (!leanGame.active) {
+    ctx.fillStyle = "#090b1488";
+    ctx.fillRect(0, 0, width, height);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f4f5f8";
+    ctx.font = "600 22px 'DM Sans', sans-serif";
+    ctx.fillText(leanGame.completed ? "TEST COMPLETE" : "READY TO LEAN?", width / 2, height / 2 - 8);
+    ctx.fillStyle = "#24e3c1";
+    ctx.font = "11px 'DM Mono', monospace";
+    ctx.fillText(leanGame.completed ? "ALL TARGETS HELD" : "MATCH THE LEAN PROMPT", width / 2, height / 2 + 19);
+  }
+}
+
+function renderLeanPrompt() {
+  const prompt = leanPrompts[leanGame.step];
+  if (!prompt) return;
+
+  const percentage = Math.round(Math.abs(prompt.value) * 100);
+  $("lean-step").textContent = `${leanGame.step + 1} / ${leanPrompts.length}`;
+  $("lean-target-title").textContent = `${prompt.side} · ${percentage}%`;
+  $("lean-meter-band").style.left = `${((prompt.value - leanTolerance + 1) / 2) * 100}%`;
+  $("lean-meter-band").style.width = `${(leanTolerance * 2 / 2) * 100}%`;
+}
+
+function startLeanGame() {
+  leanGame.active = true;
+  leanGame.completed = false;
+  leanGame.step = 0;
+  leanGame.progress = 0;
+  leanGame.lastTimestamp = 0;
+  $("lean-start").textContent = "Restart test";
+  $("lean-status").textContent = "Lean to the target and hold steady. The timer resets if you drift outside ±6%.";
+  $("lean-hold").textContent = `0.0 / ${leanHoldDuration.toFixed(1)} SEC`;
+  renderLeanPrompt();
+  speak("Lean test started. Match the requested direction and strength, then hold steady.");
+  drawLeanScene();
+}
+
+function updateLeanGame(leftX, timestamp) {
+  if (!document.querySelector("#lean-view").classList.contains("active")) {
+    leanGame.lastTimestamp = timestamp;
+    return;
+  }
+
+  leanGame.current = clamp(leftX, -1, 1);
+  const meterPosition = ((leanGame.current + 1) / 2) * 100;
+  $("lean-meter-marker").style.left = `${meterPosition}%`;
+  $("lean-meter-value").textContent = `${leanGame.current > 0 ? "+" : ""}${Math.round(leanGame.current * 100)}%`;
+
+  if (leanGame.active) {
+    const prompt = leanPrompts[leanGame.step];
+    const inTarget = Math.abs(leanGame.current - prompt.value) <= leanTolerance;
+    const elapsed = leanGame.lastTimestamp
+      ? Math.min((timestamp - leanGame.lastTimestamp) / 1000, 0.1)
+      : 0;
+    leanGame.lastTimestamp = timestamp;
+    leanGame.progress = inTarget ? leanGame.progress + elapsed : 0;
+    $("lean-hold").textContent = `${Math.min(leanGame.progress, leanHoldDuration).toFixed(1)} / ${leanHoldDuration.toFixed(1)} SEC`;
+    $("lean-status").textContent = inTarget
+      ? "On target — hold that lean steady."
+      : `Adjust to ${prompt.side.toLowerCase()} ${Math.abs(prompt.value * 100)}% (±${Math.round(leanTolerance * 100)}%).`;
+
+    if (leanGame.progress >= leanHoldDuration) {
+      leanGame.step += 1;
+      leanGame.progress = 0;
+      leanGame.lastTimestamp = timestamp;
+      if (leanGame.step >= leanPrompts.length) {
+        leanGame.active = false;
+        leanGame.completed = true;
+        $("lean-step").textContent = `${leanPrompts.length} / ${leanPrompts.length}`;
+        $("lean-target-title").textContent = "All targets held";
+        $("lean-hold").textContent = `${leanHoldDuration.toFixed(1)} SEC`;
+        $("lean-status").textContent = "Great precision! You completed all six lean targets.";
+        $("lean-start").textContent = "Play again";
+        speak("Excellent control. You completed the lean test.");
+      } else {
+        renderLeanPrompt();
+        speak(`Next: lean ${leanPrompts[leanGame.step].side.toLowerCase()} ${Math.round(Math.abs(leanPrompts[leanGame.step].value) * 100)} percent.`);
+      }
+    }
+  }
+
+  drawLeanScene();
 }
 
 const buttonNames = {
@@ -1148,6 +1412,7 @@ function drawSticks(lx, ly, rx, ry) {
 }
 
 function animationFrame(timestamp) {
+  let leftX = 0;
   if (state.gamepad) {
     const pad = navigator.getGamepads()[state.selectedIndex];
     if (pad) {
@@ -1167,6 +1432,7 @@ function animationFrame(timestamp) {
         : "—";
       const lx = axisValue(pad, 0);
       const ly = axisValue(pad, 1);
+      leftX = lx;
       if (state.calibration) {
         pad.axes.forEach((value, index) => {
           const range = state.calibration.ranges[index];
@@ -1214,6 +1480,8 @@ function animationFrame(timestamp) {
     rideState.keys.has("w") || rideState.keys.has("arrowup"),
   ));
   updateMotorcycleRide(steering, brake, throttle, timestamp);
+  const leanLeftX = ridePad ? leftX : leanGame.keyboardValue;
+  updateLeanGame(leanLeftX, timestamp);
   requestAnimationFrame(animationFrame);
 }
 
@@ -1225,6 +1493,7 @@ function switchView(name) {
     panel.classList.toggle("active", panel.id === `${name}-view`);
   });
   if (name === "motorcycle") resizeMotorcycleCanvas();
+  if (name === "lean") resizeLeanCanvas();
   requestAnimationFrame(() => drawSticks(
     state.gamepad ? axisValue(state.gamepad, 0) : 0,
     state.gamepad ? axisValue(state.gamepad, 1) : 0,
@@ -1258,9 +1527,13 @@ $("calibrate-dpad").addEventListener("click", startDpadCalibration);
 $("music-toggle").addEventListener("click", () => { void toggleMusic(); });
 $("voice-toggle").addEventListener("click", toggleVoice);
 $("motorcycle-start").addEventListener("click", startMotorcycleRide);
+$("lean-start").addEventListener("click", startLeanGame);
 window.addEventListener("keydown", (event) => updateMotorcycleKeys(event, true));
 window.addEventListener("keyup", (event) => updateMotorcycleKeys(event, false));
-window.addEventListener("blur", () => rideState.keys.clear());
+window.addEventListener("blur", () => {
+  rideState.keys.clear();
+  leanGame.keyboardValue = 0;
+});
 $("connect-button").addEventListener("click", () => {
   if (!("getGamepads" in navigator)) {
     $("connection-detail").textContent = "This browser does not support the Gamepad API. Try a current version of Chrome or Edge.";
@@ -1284,6 +1557,9 @@ window.addEventListener("gamepaddisconnected", listGamepads);
 window.addEventListener("resize", () => {
   if (document.querySelector("#motorcycle-view").classList.contains("active")) {
     resizeMotorcycleCanvas();
+  }
+  if (document.querySelector("#lean-view").classList.contains("active")) {
+    resizeLeanCanvas();
   }
   if (state.gamepad) drawSticks(
     axisValue(state.gamepad, 0), axisValue(state.gamepad, 1),
