@@ -197,83 +197,157 @@ function drawMotorcycleScene() {
   if (!ctx || !width || !height) return;
 
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#183522";
+  const horizonY = height * 0.2;
+  const horizonRange = height - horizonY;
+  const phase = (rideState.distance * 0.008) % 1;
+  const roadCenterAt = (depth) =>
+    width / 2 + Math.sin(rideState.distance / 310 + depth * 1.6) * width * 0.08 * depth;
+  const roadHalfAt = (depth) => width * (0.1 + depth * 0.23);
+
+  const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+  sky.addColorStop(0, "#101a27");
+  sky.addColorStop(1, "#66706a");
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#24432c";
+  ctx.fillRect(0, horizonY, width, horizonRange);
+  ctx.fillStyle = "#314838";
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY + 12);
+  ctx.lineTo(width * 0.12, horizonY - 5);
+  ctx.lineTo(width * 0.24, horizonY + 8);
+  ctx.lineTo(width * 0.38, horizonY - 10);
+  ctx.lineTo(width * 0.55, horizonY + 8);
+  ctx.lineTo(width * 0.72, horizonY - 8);
+  ctx.lineTo(width * 0.88, horizonY + 7);
+  ctx.lineTo(width, horizonY - 2);
+  ctx.lineTo(width, horizonY + 35);
+  ctx.lineTo(0, horizonY + 35);
+  ctx.closePath();
+  ctx.fill();
 
-  const roadLeft = width * 0.18;
-  const roadWidth = width * 0.64;
-  const roadRight = roadLeft + roadWidth;
-  const flow = (rideState.distance * 1.4) % 76;
-  for (let y = flow - 76; y < height + 76; y += 76) {
-    ctx.fillStyle = "#21452b";
-    ctx.fillRect(width * 0.04, y, width * 0.09, 34);
-    ctx.fillRect(width * 0.87, y + 38, width * 0.09, 34);
+  const drawRoadShape = (extraWidth, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(roadCenterAt(0) - roadHalfAt(0) - extraWidth, horizonY);
+    ctx.lineTo(roadCenterAt(1) - roadHalfAt(1) - extraWidth, height);
+    ctx.lineTo(roadCenterAt(1) + roadHalfAt(1) + extraWidth, height);
+    ctx.lineTo(roadCenterAt(0) + roadHalfAt(0) + extraWidth, horizonY);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawRoadShape(18, "#c8c2a8");
+  drawRoadShape(8, "#4a4b43");
+  drawRoadShape(0, "#30343b");
+
+  for (let index = 0; index < 19; index += 1) {
+    const depth = (index / 19 + phase) % 1;
+    const y = horizonY + depth * horizonRange;
+    const nextY = horizonY + Math.min(depth + 0.018 + depth * 0.045, 1) * horizonRange;
+    const dashWidth = 1 + depth * 4;
+    ctx.strokeStyle = `rgba(231, 228, 211, ${0.38 + depth * 0.5})`;
+    ctx.lineWidth = dashWidth;
+    for (const lane of [-1 / 3, 1 / 3]) {
+      ctx.beginPath();
+      ctx.moveTo(roadCenterAt(depth) + roadHalfAt(depth) * lane, y);
+      ctx.lineTo(
+        roadCenterAt(Math.min(depth + 0.018 + depth * 0.045, 1)) + roadHalfAt(Math.min(depth + 0.018 + depth * 0.045, 1)) * lane,
+        nextY,
+      );
+      ctx.stroke();
+    }
+
+    if (index % 2 === 0) {
+      const markerSize = 2 + depth * 10;
+      ctx.fillStyle = "#f4e7b4";
+      for (const side of [-1, 1]) {
+        const x = roadCenterAt(depth) + side * (roadHalfAt(depth) + 10 + depth * 12);
+        ctx.fillRect(x - markerSize / 2, y - markerSize * 2, markerSize, markerSize * 4);
+      }
+    }
   }
 
-  ctx.fillStyle = "#c9c8b0";
-  ctx.fillRect(roadLeft - 12, 0, roadWidth + 24, height);
-  ctx.fillStyle = "#30333b";
-  ctx.fillRect(roadLeft, 0, roadWidth, height);
-  ctx.fillStyle = "#f4ead1";
-  ctx.fillRect(roadLeft + 5, 0, 3, height);
-  ctx.fillRect(roadRight - 8, 0, 3, height);
-
-  ctx.fillStyle = "#d9d4bd";
-  for (let y = flow - 76; y < height + 76; y += 76) {
-    ctx.fillRect(width / 2 - 2, y, 4, 38);
-  }
-
-  const bikeY = height * 0.78;
-  const bikeX = width / 2 + rideState.bikeOffset * roadWidth * 0.5;
+  const bikeY = height * 0.84;
+  const bikeX = roadCenterAt(1) + rideState.bikeOffset * roadHalfAt(1);
   const lookAhead = 220;
   for (const obstacle of rideState.obstacles) {
     if (obstacle.hit) continue;
     const distanceAhead = obstacle.distance - rideState.distance;
-    const y = height * 0.18 +
-      (lookAhead - distanceAhead) * ((bikeY - height * 0.18) / lookAhead);
-    if (y < -40 || y > height + 40) continue;
+    const depth = 1 - distanceAhead / lookAhead;
+    if (depth < 0 || depth > 1.08) continue;
 
-    const x = width / 2 + obstacle.lane * roadWidth * 0.5;
-    const carWidth = roadWidth * 0.16;
-    const carHeight = Math.max(34, height * 0.105);
+    const y = horizonY + depth * horizonRange;
+    const x = roadCenterAt(depth) + obstacle.lane * roadHalfAt(depth);
+    const carWidth = roadHalfAt(depth) * 0.42;
+    const carHeight = Math.max(10, height * (0.025 + depth * 0.075));
     ctx.fillStyle = "#151920";
-    ctx.fillRect(x - carWidth * 0.58, y - carHeight * 0.34, carWidth * 0.2, carHeight * 0.28);
-    ctx.fillRect(x + carWidth * 0.38, y - carHeight * 0.34, carWidth * 0.2, carHeight * 0.28);
-    ctx.fillRect(x - carWidth * 0.58, y + carHeight * 0.08, carWidth * 0.2, carHeight * 0.28);
-    ctx.fillRect(x + carWidth * 0.38, y + carHeight * 0.08, carWidth * 0.2, carHeight * 0.28);
+    ctx.fillRect(x - carWidth * 0.57, y - carHeight * 0.34, carWidth * 0.18, carHeight * 0.34);
+    ctx.fillRect(x + carWidth * 0.39, y - carHeight * 0.34, carWidth * 0.18, carHeight * 0.34);
+    ctx.fillRect(x - carWidth * 0.57, y + carHeight * 0.08, carWidth * 0.18, carHeight * 0.34);
+    ctx.fillRect(x + carWidth * 0.39, y + carHeight * 0.08, carWidth * 0.18, carHeight * 0.34);
     ctx.fillStyle = obstacle.color;
-    ctx.fillRect(x - carWidth * 0.42, y - carHeight * 0.5, carWidth * 0.84, carHeight);
+    ctx.beginPath();
+    ctx.moveTo(x - carWidth * 0.34, y - carHeight * 0.48);
+    ctx.lineTo(x + carWidth * 0.34, y - carHeight * 0.48);
+    ctx.lineTo(x + carWidth * 0.48, y + carHeight * 0.43);
+    ctx.lineTo(x - carWidth * 0.48, y + carHeight * 0.43);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = "#a9d8e8";
-    ctx.fillRect(x - carWidth * 0.28, y - carHeight * 0.3, carWidth * 0.56, carHeight * 0.2);
-    ctx.fillStyle = "#f0c66c";
-    ctx.fillRect(x - carWidth * 0.32, y + carHeight * 0.38, carWidth * 0.2, 4);
-    ctx.fillRect(x + carWidth * 0.12, y + carHeight * 0.38, carWidth * 0.2, 4);
+    ctx.fillRect(x - carWidth * 0.27, y - carHeight * 0.28, carWidth * 0.54, carHeight * 0.2);
+    ctx.fillStyle = "#f27070";
+    ctx.fillRect(x - carWidth * 0.33, y + carHeight * 0.3, carWidth * 0.17, Math.max(2, depth * 5));
+    ctx.fillRect(x + carWidth * 0.16, y + carHeight * 0.3, carWidth * 0.17, Math.max(2, depth * 5));
   }
 
   ctx.save();
   ctx.translate(bikeX, bikeY);
   ctx.rotate(rideState.steering * 0.12);
-  ctx.fillStyle = "#101318";
+  const bikeScale = Math.min(1.3, Math.max(0.8, height / 540));
+  ctx.scale(bikeScale, bikeScale);
+  ctx.fillStyle = "#10131899";
   ctx.beginPath();
-  ctx.ellipse(0, 1, 13, 30, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 9, 33, 54, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#07090c";
-  ctx.fillRect(-5, -28, 10, 17);
-  ctx.fillRect(-5, 13, 10, 18);
-  ctx.fillStyle = "#e64858";
   ctx.beginPath();
-  ctx.ellipse(0, -3, 9, 15, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 31, 10, 22, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -31, 8, 19, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#e8d7b4";
+  ctx.strokeStyle = "#c7c9c8";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(0, -2, 5, 0, Math.PI * 2);
+  ctx.moveTo(0, 30);
+  ctx.lineTo(0, -28);
+  ctx.stroke();
+  ctx.fillStyle = "#d74651";
+  ctx.beginPath();
+  ctx.moveTo(-20, 15);
+  ctx.lineTo(-14, -10);
+  ctx.lineTo(-9, -23);
+  ctx.lineTo(9, -23);
+  ctx.lineTo(14, -10);
+  ctx.lineTo(20, 15);
+  ctx.lineTo(9, 25);
+  ctx.lineTo(-9, 25);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#fff2aa";
-  ctx.fillRect(-3, -23, 6, 4);
+  ctx.fillStyle = "#20232a";
+  ctx.fillRect(-11, 7, 22, 17);
+  ctx.fillStyle = "#30343b";
+  ctx.beginPath();
+  ctx.ellipse(0, -24, 13, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#b8d7df";
+  ctx.beginPath();
+  ctx.ellipse(0, -26, 8, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ff6464";
+  ctx.fillRect(-5, 19, 10, 4);
   ctx.restore();
 
   if (!rideState.active) {
-    ctx.fillStyle = "#090b14bb";
+    ctx.fillStyle = "#090b1488";
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = "#f4f5f8";
     ctx.textAlign = "center";
