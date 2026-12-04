@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090b14" />
+    <title>8BitDo Controller Lab</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Controller Lab home">
+          <span class="brand-mark" aria-hidden="true">8</span>
+          <span>CONTROLLER<span class="brand-light">LAB</span></span>
+        </a>
+        <nav class="main-nav" aria-label="Tester sections">
+          <button class="nav-link active" data-view="sticks">Sticks</button>
+          <button class="nav-link" data-view="triggers">Triggers</button>
+          <button class="nav-link" data-view="buttons">Buttons</button>
+          <button class="nav-link" data-view="levels">Levels</button>
+        </nav>
+        <div class="topbar-right">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="topbar-status" id="header-status">WAITING FOR CONTROLLER</span>
+        </div>
+      </header>
+
+      <main>
+        <section class="intro">
+          <div>
+            <p class="eyebrow">8BITDO ULTIMATE 2C · INPUT DIAGNOSTICS</p>
+            <h1>Controller <span>test bench</span></h1>
+          </div>
+          <button class="connect-button" id="connect-button">
+            <span class="connect-icon" aria-hidden="true">⌁</span>
+            Connect controller
+          </button>
+        </section>
+
+        <section class="connection-strip" aria-live="polite">
+          <div class="connection-indicator" id="connection-indicator"></div>
+          <div class="connection-copy">
+            <strong id="connection-title">No controller detected</strong>
+            <span id="connection-detail">Connect your controller, then press any button to wake it.</span>
+          </div>
+          <label class="controller-picker">
+            <span>DEVICE</span>
+            <select id="controller-select" aria-label="Select controller" disabled>
+              <option value="">No devices</option>
+            </select>
+          </label>
+        </section>
+
+        <div class="view-panel active" id="sticks-view">
+          <section class="stick-board" aria-label="Analog stick tests">
+            <article class="stick-card">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow">ANALOG INPUT 01</p>
+                  <h2>Left stick</h2>
+                </div>
+                <span class="axis-readout" id="left-readout">X <b>0.00</b> &nbsp; Y <b>0.00</b></span>
+              </div>
+              <div class="stick-stage">
+                <canvas class="stick-canvas" id="left-canvas" aria-label="Left stick position graph"></canvas>
+                <div class="stick-overlay"><span>Y</span><span>X</span></div>
+              </div>
+              <div class="metric-row">
+                <span>Circle error <b id="left-circle-error">—</b></span>
+                <span>Center drift <b id="left-drift">—</b></span>
+              </div>
+            </article>
+
+            <article class="telemetry-card">
+              <div class="polling-orb">
+                <span class="orb-caption">POLLING RATE</span>
+                <strong id="polling-rate">—</strong>
+                <span class="orb-unit">FPS</span>
+              </div>
+              <p class="telemetry-label">INPUT TELEMETRY</p>
+              <div class="telemetry-status">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span id="telemetry-device">Waiting for input</span>
+              </div>
+              <div class="telemetry-divider"></div>
+              <div class="telemetry-detail">
+                <span>INPUT MODE</span>
+                <strong id="input-mode">GAMEPAD API</strong>
+              </div>
+              <div class="telemetry-detail">
+                <span>BUTTONS PRESSED</span>
+                <strong id="pressed-count">0</strong>
+              </div>
+              <button class="reset-button" id="reset-button" title="Clear stick traces and measurements">
+                <span aria-hidden="true">↺</span> Reset measurements
+              </button>
+            </article>
+
+            <article class="stick-card">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow">ANALOG INPUT 02</p>
+                  <h2>Right stick</h2>
+                </div>
+                <span class="axis-readout" id="right-readout">X <b>0.00</b> &nbsp; Y <b>0.00</b></span>
+              </div>
+              <div class="axis-calibration">
+                <div class="axis-selectors">
+                  <label>X <select id="right-x-axis" aria-label="Right stick horizontal axis"></select></label>
+                  <label>Y <select id="right-y-axis" aria-label="Right stick vertical axis"></select></label>
+                </div>
+                <button class="calibrate-button" id="calibrate-right">Calibrate</button>
+                <span id="calibration-status" aria-live="polite">Axis mapping</span>
+              </div>
+              <div class="stick-stage">
+                <canvas class="stick-canvas" id="right-canvas" aria-label="Right stick position graph"></canvas>
+                <div class="stick-overlay"><span>Y</span><span>X</span></div>
+              </div>
+              <div class="metric-row">
+                <span>Circle error <b id="right-circle-error">—</b></span>
+                <span>Center drift <b id="right-drift">—</b></span>
+              </div>
+            </article>
+          </section>
+
+          <section class="quick-tests">
+            <div class="section-title">
+              <div><p class="eyebrow">MORE INPUTS</p><h2>Quick checks</h2></div>
+              <span>Live controller status</span>
+            </div>
+            <div class="quick-grid">
+              <button class="quick-card" data-go="triggers">
+                <span class="quick-icon trigger-icon">L / R</span>
+                <span><strong>Triggers</strong><small>LT · RT travel</small></span>
+                <span class="quick-value" id="quick-triggers">0% / 0%</span>
+                <span class="quick-arrow">↗</span>
+              </button>
+              <button class="quick-card" data-go="buttons">
+                <span class="quick-icon button-icon">A</span>
+                <span><strong>Buttons &amp; D-pad</strong><small>Press and release check</small></span>
+                <span class="quick-value" id="quick-buttons">0 active</span>
+                <span class="quick-arrow">↗</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div class="view-panel" id="triggers-view">
+          <section class="detail-heading">
+            <p class="eyebrow">ANALOG INPUT · PRESS TO TEST</p>
+            <h2>Trigger travel</h2>
+            <p>Press and release each trigger to check its full range and resting value.</p>
+          </section>
+          <section class="trigger-grid">
+            <article class="detail-card trigger-card">
+              <div class="trigger-head"><span class="trigger-tag">LT</span><div><p class="eyebrow">LEFT TRIGGER</p><h3>Brake / left</h3></div><strong id="lt-value">0<span>%</span></strong></div>
+              <div class="track"><div class="track-fill" id="lt-fill"></div><span class="track-marker" id="lt-marker"></span></div>
+              <div class="range-labels"><span>RELEASED <b id="lt-raw">0.00</b></span><span>FULL PRESS <b>1.00</b></span></div>
+            </article>
+            <article class="detail-card trigger-card">
+              <div class="trigger-head"><span class="trigger-tag right">RT</span><div><p class="eyebrow">RIGHT TRIGGER</p><h3>Accelerate / right</h3></div><strong id="rt-value">0<span>%</span></strong></div>
+              <div class="track"><div class="track-fill right-fill" id="rt-fill"></div><span class="track-marker" id="rt-marker"></span></div>
+              <div class="range-labels"><span>RELEASED <b id="rt-raw">0.00</b></span><span>FULL PRESS <b>1.00</b></span></div>
+            </article>
+          </section>
+          <section class="test-note"><span>TIP</span><p>If a trigger does not move, check that the controller is connected in XInput mode and try pressing it again.</p></section>
+        </div>
+
+        <div class="view-panel" id="buttons-view">
+          <section class="detail-heading">
+            <p class="eyebrow">DIGITAL INPUT · PRESS TO TEST</p>
+            <h2>Buttons &amp; D-pad</h2>
+            <p>Each key lights up when its corresponding controller input is pressed.</p>
+          </section>
+          <section class="button-test-layout">
+            <article class="detail-card">
+              <div class="section-title compact"><div><p class="eyebrow">FACE BUTTONS</p><h3>Action cluster</h3></div><span id="button-summary">0 pressed</span></div>
+              <div class="face-cluster" aria-label="Face buttons">
+                <div class="face-key key-y" data-button="3">Y</div>
+                <div class="face-key key-x" data-button="2">X</div>
+                <div class="face-key key-b" data-button="1">B</div>
+                <div class="face-key key-a" data-button="0">A</div>
+              </div>
+              <div class="button-list">
+                <div class="button-key" data-button="4"><span>LB</span><b>Left bumper</b><i></i></div>
+                <div class="button-key" data-button="5"><span>RB</span><b>Right bumper</b><i></i></div>
+                <div class="button-key" data-button="8"><span>View</span><b>Back / select</b><i></i></div>
+                <div class="button-key" data-button="9"><span>Menu</span><b>Start</b><i></i></div>
+                <div class="button-key" data-button="10"><span>L3</span><b>Left stick click</b><i></i></div>
+                <div class="button-key" data-button="11"><span>R3</span><b>Right stick click</b><i></i></div>
+                <div class="button-key" data-button="12"><span>↑</span><b>D-pad up</b><i></i></div>
+                <div class="button-key" data-button="13"><span>↓</span><b>D-pad down</b><i></i></div>
+                <div class="button-key" data-button="14"><span>←</span><b>D-pad left</b><i></i></div>
+                <div class="button-key" data-button="15"><span>→</span><b>D-pad right</b><i></i></div>
+              </div>
+            </article>
+            <article class="detail-card button-status-card">
+              <p class="eyebrow">INPUT STATUS</p><h3>Button check</h3>
+              <div class="status-number" id="button-status-number">00</div>
+              <p class="muted-copy">buttons currently held</p>
+              <div class="status-divider"></div>
+              <div class="telemetry-detail"><span>LAST PRESSED</span><strong id="last-pressed">—</strong></div>
+              <div class="telemetry-detail"><span>HOLD VALUE</span><strong id="hold-value">—</strong></div>
+            </article>
+          </section>
+        </div>
+
+        <div class="view-panel" id="levels-view">
+          <section class="detail-heading">
+            <p class="eyebrow">ANALOG CONTROL COURSE</p>
+            <h2>Trigger control levels</h2>
+            <p>Find the target pressure and hold it steady. Complete each level to unlock the next.</p>
+          </section>
+          <section class="level-cards" aria-label="Trigger control levels">
+            <article class="level-card" id="level-card-0">
+              <div class="level-card-top"><span class="level-number">01</span><span class="level-state" id="level-state-0">READY</span></div>
+              <p class="eyebrow">BRAKE CONTROL</p>
+              <h3>Easy does it</h3>
+              <p>Hold LT at <strong>50% ±5%</strong> for 2 seconds.</p>
+              <button class="level-start" data-level="0">Start level 1</button>
+            </article>
+            <article class="level-card is-locked" id="level-card-1">
+              <div class="level-card-top"><span class="level-number">02</span><span class="level-state" id="level-state-1">LOCKED</span></div>
+              <p class="eyebrow">ACCELERATION</p>
+              <h3>Steady throttle</h3>
+              <p>Hold RT at <strong>70% ±5%</strong> for 2 seconds.</p>
+              <button class="level-start" data-level="1" disabled>Locked</button>
+            </article>
+            <article class="level-card is-locked" id="level-card-2">
+              <div class="level-card-top"><span class="level-number">03</span><span class="level-state" id="level-state-2">LOCKED</span></div>
+              <p class="eyebrow">DUAL-TRIGGER CONTROL</p>
+              <h3>Brake &amp; accelerate</h3>
+              <p>Hold LT at <strong>40% ±5%</strong> and RT at <strong>70% ±5%</strong> for 2 seconds.</p>
+              <button class="level-start" data-level="2" disabled>Locked</button>
+            </article>
+          </section>
+          <section class="detail-card level-session" aria-live="polite">
+            <div class="level-session-head">
+              <div><p class="eyebrow">ACTIVE CHALLENGE</p><h3 id="level-active-title">Choose level 1 to begin</h3></div>
+              <span class="level-session-status" id="level-session-status">READY</span>
+            </div>
+            <p class="level-instructions" id="level-instructions">Use LT for brake and RT for acceleration. Keep each active trigger inside its target band.</p>
+            <div class="level-targets">
+              <div class="level-target" id="level-lt-row" hidden>
+                <div class="level-target-heading"><strong>LT <span>· BRAKE</span></strong><span id="level-lt-value">0%</span></div>
+                <div class="level-meter"><div class="level-meter-fill" id="level-lt-fill"></div><span class="level-target-band" id="level-lt-band"></span></div>
+                <div class="level-target-caption"><span>LIVE INPUT</span><strong id="level-lt-range"></strong></div>
+              </div>
+              <div class="level-target" id="level-rt-row" hidden>
+                <div class="level-target-heading"><strong>RT <span>· ACCELERATE</span></strong><span id="level-rt-value">0%</span></div>
+                <div class="level-meter"><div class="level-meter-fill right-fill" id="level-rt-fill"></div><span class="level-target-band" id="level-rt-band"></span></div>
+                <div class="level-target-caption"><span>LIVE INPUT</span><strong id="level-rt-range"></strong></div>
+              </div>
+            </div>
+            <div class="level-hold">
+              <div class="level-target-caption"><span>STAY IN RANGE</span><strong id="level-hold-time">0.0 / 2.0 SEC</strong></div>
+              <div class="hold-track"><div id="level-hold-fill"></div></div>
+            </div>
+            <p class="level-feedback" id="level-feedback">Start level 1 when your controller is connected.</p>
+          </section>
+        </div>
+      </main>
+      <footer><span>CONTROLLER LAB <i>·</i> LOCAL INPUT TESTER</span><span>Values are read locally by your browser.</span></footer>
+    </div>
+  </body>
+</html>
