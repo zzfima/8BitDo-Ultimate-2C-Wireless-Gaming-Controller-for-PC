@@ -33,10 +33,17 @@
             <p class="eyebrow">8BITDO ULTIMATE 2C · INPUT DIAGNOSTICS</p>
             <h1>Controller <span>test bench</span></h1>
           </div>
-          <button class="connect-button" id="connect-button">
-            <span class="connect-icon" aria-hidden="true">⌁</span>
-            Connect controller
-          </button>
+          <div class="intro-actions">
+            <div class="audio-controls" aria-label="Audio controls">
+              <button class="audio-toggle" id="music-toggle" type="button" aria-pressed="false">♫ Music off</button>
+              <button class="audio-toggle" id="voice-toggle" type="button" aria-pressed="false">Voice off</button>
+              <span class="audio-status" id="audio-status" aria-live="polite">Audio off</span>
+            </div>
+            <button class="connect-button" id="connect-button">
+              <span class="connect-icon" aria-hidden="true">⌁</span>
+              Connect controller
+            </button>
+          </div>
         </section>
 
         <section class="connection-strip" aria-live="polite">
@@ -195,6 +202,10 @@
                 <div class="button-key" data-button="14"><span>←</span><b>D-pad left</b><i></i></div>
                 <div class="button-key" data-button="15"><span>→</span><b>D-pad right</b><i></i></div>
               </div>
+              <div class="dpad-calibration">
+                <button class="calibrate-button" id="calibrate-dpad">Calibrate D-pad</button>
+                <span id="dpad-calibration-status" aria-live="polite">If directions do not light up, calibrate them once.</span>
+              </div>
             </article>
             <article class="detail-card button-status-card">
               <p class="eyebrow">INPUT STATUS</p><h3>Button check</h3>
@@ -213,53 +224,119 @@
             <h2>Trigger control levels</h2>
             <p>Find the target pressure and hold it steady. Complete each level to unlock the next.</p>
           </section>
-          <section class="level-cards" aria-label="Trigger control levels">
-            <article class="level-card" id="level-card-0">
-              <div class="level-card-top"><span class="level-number">01</span><span class="level-state" id="level-state-0">READY</span></div>
-              <p class="eyebrow">BRAKE CONTROL</p>
-              <h3>Easy does it</h3>
-              <p>Hold LT at <strong>50% ±5%</strong> for 2 seconds.</p>
-              <button class="level-start" data-level="0">Start level 1</button>
-            </article>
-            <article class="level-card is-locked" id="level-card-1">
-              <div class="level-card-top"><span class="level-number">02</span><span class="level-state" id="level-state-1">LOCKED</span></div>
-              <p class="eyebrow">ACCELERATION</p>
-              <h3>Steady throttle</h3>
-              <p>Hold RT at <strong>70% ±5%</strong> for 2 seconds.</p>
-              <button class="level-start" data-level="1" disabled>Locked</button>
-            </article>
-            <article class="level-card is-locked" id="level-card-2">
-              <div class="level-card-top"><span class="level-number">03</span><span class="level-state" id="level-state-2">LOCKED</span></div>
-              <p class="eyebrow">DUAL-TRIGGER CONTROL</p>
-              <h3>Brake &amp; accelerate</h3>
-              <p>Hold LT at <strong>40% ±5%</strong> and RT at <strong>70% ±5%</strong> for 2 seconds.</p>
-              <button class="level-start" data-level="2" disabled>Locked</button>
-            </article>
-          </section>
-          <section class="detail-card level-session" aria-live="polite">
-            <div class="level-session-head">
-              <div><p class="eyebrow">ACTIVE CHALLENGE</p><h3 id="level-active-title">Choose level 1 to begin</h3></div>
-              <span class="level-session-status" id="level-session-status">READY</span>
-            </div>
-            <p class="level-instructions" id="level-instructions">Use LT for brake and RT for acceleration. Keep each active trigger inside its target band.</p>
-            <div class="level-targets">
-              <div class="level-target" id="level-lt-row" hidden>
-                <div class="level-target-heading"><strong>LT <span>· BRAKE</span></strong><span id="level-lt-value">0%</span></div>
-                <div class="level-meter"><div class="level-meter-fill" id="level-lt-fill"></div><span class="level-target-band" id="level-lt-band"></span></div>
-                <div class="level-target-caption"><span>LIVE INPUT</span><strong id="level-lt-range"></strong></div>
+          <div class="trigger-level-layout">
+            <section class="level-cards trigger-level-cards" aria-label="Trigger control levels">
+              <article class="level-card" id="level-card-0">
+                <div class="level-card-top"><span class="level-number">01</span><span class="level-state" id="level-state-0">READY</span></div>
+                <p class="eyebrow">BRAKE CONTROL</p>
+                <h3>Easy does it</h3>
+                <p>Hold LT at <strong>50% ±5%</strong> for 2 seconds.</p>
+                <button class="level-start" data-level="0">Start level 1</button>
+              </article>
+              <article class="level-card is-locked" id="level-card-1">
+                <div class="level-card-top"><span class="level-number">02</span><span class="level-state" id="level-state-1">LOCKED</span></div>
+                <p class="eyebrow">ACCELERATION</p>
+                <h3>Steady throttle</h3>
+                <p>Hold RT at <strong>70% ±5%</strong> for 2 seconds.</p>
+                <button class="level-start" data-level="1" disabled>Locked</button>
+              </article>
+              <article class="level-card is-locked" id="level-card-2">
+                <div class="level-card-top"><span class="level-number">03</span><span class="level-state" id="level-state-2">LOCKED</span></div>
+                <p class="eyebrow">DUAL-TRIGGER CONTROL</p>
+                <h3>Brake &amp; accelerate</h3>
+                <p>Hold LT at <strong>40% ±5%</strong> and RT at <strong>70% ±5%</strong> for 2 seconds.</p>
+                <button class="level-start" data-level="2" disabled>Locked</button>
+              </article>
+            </section>
+            <section class="detail-card level-session" aria-live="polite">
+              <div class="level-session-head">
+                <div><p class="eyebrow">ACTIVE CHALLENGE</p><h3 id="level-active-title">Choose level 1 to begin</h3></div>
+                <span class="level-session-status" id="level-session-status">READY</span>
               </div>
-              <div class="level-target" id="level-rt-row" hidden>
-                <div class="level-target-heading"><strong>RT <span>· ACCELERATE</span></strong><span id="level-rt-value">0%</span></div>
-                <div class="level-meter"><div class="level-meter-fill right-fill" id="level-rt-fill"></div><span class="level-target-band" id="level-rt-band"></span></div>
-                <div class="level-target-caption"><span>LIVE INPUT</span><strong id="level-rt-range"></strong></div>
+              <p class="level-instructions" id="level-instructions">Use LT for brake and RT for acceleration. Keep each active trigger inside its target band.</p>
+              <div class="level-targets">
+                <div class="level-target" id="level-lt-row">
+                  <div class="level-target-heading"><strong>LT <span>· BRAKE</span></strong><span id="level-lt-value">0%</span></div>
+                  <div class="level-meter"><div class="level-meter-fill" id="level-lt-fill"></div><span class="level-target-band" id="level-lt-band" hidden></span></div>
+                  <div class="level-target-caption"><span>LIVE INPUT</span><strong id="level-lt-range">No active target</strong></div>
+                </div>
+                <div class="level-target" id="level-rt-row">
+                  <div class="level-target-heading"><strong>RT <span>· ACCELERATE</span></strong><span id="level-rt-value">0%</span></div>
+                  <div class="level-meter"><div class="level-meter-fill right-fill" id="level-rt-fill"></div><span class="level-target-band" id="level-rt-band" hidden></span></div>
+                  <div class="level-target-caption"><span>LIVE INPUT</span><strong id="level-rt-range">No active target</strong></div>
+                </div>
               </div>
-            </div>
-            <div class="level-hold">
-              <div class="level-target-caption"><span>STAY IN RANGE</span><strong id="level-hold-time">0.0 / 2.0 SEC</strong></div>
-              <div class="hold-track"><div id="level-hold-fill"></div></div>
-            </div>
-            <p class="level-feedback" id="level-feedback">Start level 1 when your controller is connected.</p>
+              <div class="level-hold">
+                <div class="level-target-caption"><span>STAY IN RANGE</span><strong id="level-hold-time">0.0 / 2.0 SEC</strong></div>
+                <div class="hold-track"><div id="level-hold-fill"></div></div>
+              </div>
+              <p class="level-feedback" id="level-feedback">Start level 1 when your controller is connected.</p>
+            </section>
+          </div>
+
+          <section class="detail-heading stick-course-heading">
+            <p class="eyebrow">ANALOG STICK COURSE</p>
+            <h2>Follow the target</h2>
+            <p>Move the active stick into the highlighted area and hold for 5 seconds. The target then moves to its next spot.</p>
           </section>
+          <div class="stick-level-layout">
+            <section class="level-cards stick-level-cards" aria-label="Stick target levels">
+              <article class="level-card" id="stick-level-card-0">
+                <div class="level-card-top"><span class="level-number">04</span><span class="level-state" id="stick-level-state-0">READY</span></div>
+                <p class="eyebrow">LEFT STICK · 3 TARGETS</p>
+                <h3>Left-stick trail</h3>
+                <p>Track three target spots, holding each for 5 seconds.</p>
+                <button class="level-start stick-level-start" data-stick-level="0">Start level 4</button>
+              </article>
+              <article class="level-card is-locked" id="stick-level-card-1">
+                <div class="level-card-top"><span class="level-number">05</span><span class="level-state" id="stick-level-state-1">LOCKED</span></div>
+                <p class="eyebrow">RIGHT STICK · 5 TARGETS</p>
+                <h3>Right-stick trail</h3>
+                <p>Track five target spots, holding each for 5 seconds.</p>
+                <button class="level-start stick-level-start" data-stick-level="1" disabled>Locked</button>
+              </article>
+              <article class="level-card is-locked" id="stick-level-card-2">
+                <div class="level-card-top"><span class="level-number">06</span><span class="level-state" id="stick-level-state-2">LOCKED</span></div>
+                <p class="eyebrow">COMBINED CONTROL · 3 TARGETS</p>
+                <h3>Steer, brake &amp; accelerate</h3>
+                <p>Track the left stick while holding LT at <strong>35–45%</strong> and RT at <strong>65–75%</strong>.</p>
+                <button class="level-start stick-level-start" data-stick-level="2" disabled>Locked</button>
+              </article>
+            </section>
+            <section class="detail-card stick-level-session" aria-live="polite">
+              <div class="stick-game-layout">
+                <div class="stick-target-board">
+                  <canvas id="stick-target-canvas" aria-label="Live stick position and target area"></canvas>
+                  <span>LIVE STICK POSITION <i>·</i> TARGET ZONE</span>
+                </div>
+                <div class="stick-game-copy">
+                  <div class="level-session-head">
+                    <div><p class="eyebrow">ACTIVE TARGET</p><h3 id="stick-level-title">Choose level 4 to begin</h3></div>
+                    <span class="level-session-status" id="stick-level-status">READY</span>
+                  </div>
+                  <p id="stick-level-instructions">The highlighted area marks where to place the active stick.</p>
+                  <div class="level-targets stick-trigger-targets" id="stick-trigger-targets" hidden>
+                    <div class="level-target" id="stick-lt-row">
+                      <div class="level-target-heading"><strong>LT <span>· BRAKE</span></strong><span id="stick-lt-value">0%</span></div>
+                      <div class="level-meter"><div class="level-meter-fill" id="stick-lt-fill"></div><span class="level-target-band" id="stick-lt-band"></span></div>
+                      <div class="level-target-caption"><span>LIVE INPUT</span><strong id="stick-lt-range"></strong></div>
+                    </div>
+                    <div class="level-target" id="stick-rt-row">
+                      <div class="level-target-heading"><strong>RT <span>· ACCELERATE</span></strong><span id="stick-rt-value">0%</span></div>
+                      <div class="level-meter"><div class="level-meter-fill right-fill" id="stick-rt-fill"></div><span class="level-target-band" id="stick-rt-band"></span></div>
+                      <div class="level-target-caption"><span>LIVE INPUT</span><strong id="stick-rt-range"></strong></div>
+                    </div>
+                  </div>
+                  <div class="level-target-caption"><span>TARGET</span><strong id="stick-target-count">—</strong></div>
+                  <div class="level-hold">
+                    <div class="level-target-caption"><span>HOLD IN THE TARGET</span><strong id="stick-hold-time">0.0 / 5.0 SEC</strong></div>
+                    <div class="hold-track"><div id="stick-hold-fill"></div></div>
+                  </div>
+                  <p class="level-feedback" id="stick-level-feedback">Start level 4 when your controller is connected.</p>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </main>
       <footer><span>CONTROLLER LAB <i>·</i> LOCAL INPUT TESTER</span><span>Values are read locally by your browser.</span></footer>

@@ -11,7 +11,47 @@ const state = {
   lastPressed: "—",
   lastButtonValue: "—",
   level: { active: null, progress: 0, lastTimestamp: 0, completed: 0 },
+  stickLevel: { active: null, step: 0, progress: 0, lastTimestamp: 0, completed: 0, target: null },
+  dpadMap: null,
+  dpadCalibration: null,
 };
+
+const audioState = {
+  context: null,
+  musicEnabled: false,
+  musicTimer: null,
+  musicStep: 0,
+  voiceEnabled: false,
+};
+
+const musicNotes = [261.63, 329.63, 392, 523.25, 392, 329.63, 293.66, 349.23, 440, 587.33, 440, 349.23];
+
+const stickLevels = [
+  { title: "Level 4 · Left-stick trail", side: "left", targets: 3 },
+  { title: "Level 5 · Right-stick trail", side: "right", targets: 5 },
+  {
+    title: "Level 6 · Steer, brake & accelerate",
+    side: "left",
+    targets: 3,
+    triggerTargets: { lt: { min: 35, max: 45 }, rt: { min: 65, max: 75 } },
+  },
+];
+
+const stickTargetSpots = [
+  { x: -0.5, y: -0.42 },
+  { x: 0.52, y: -0.38 },
+  { x: 0.05, y: 0.58 },
+  { x: -0.53, y: 0.43 },
+  { x: 0.51, y: 0.45 },
+  { x: 0.02, y: -0.58 },
+];
+
+const dpadDirections = [
+  { name: "up", label: "Up", semanticIndex: 12 },
+  { name: "down", label: "Down", semanticIndex: 13 },
+  { name: "left", label: "Left", semanticIndex: 14 },
+  { name: "right", label: "Right", semanticIndex: 15 },
+];
 
 const levels = [
   {
@@ -30,6 +70,96 @@ const levels = [
     targets: { lt: { min: 35, max: 45 }, rt: { min: 65, max: 75 } },
   },
 ];
+
+function updateAudioButtons() {
+  $("music-toggle").textContent = audioState.musicEnabled ? "♫ Music on" : "♫ Music off";
+  $("music-toggle").setAttribute("aria-pressed", String(audioState.musicEnabled));
+  $("voice-toggle").textContent = audioState.voiceEnabled ? "Voice on" : "Voice off";
+  $("voice-toggle").setAttribute("aria-pressed", String(audioState.voiceEnabled));
+}
+
+function playMusicNote() {
+  if (!audioState.context || !audioState.musicEnabled) return;
+
+  const now = audioState.context.currentTime;
+  const oscillator = audioState.context.createOscillator();
+  const envelope = audioState.context.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(musicNotes[audioState.musicStep], now);
+  envelope.gain.setValueAtTime(0.0001, now);
+  envelope.gain.exponentialRampToValueAtTime(0.022, now + 0.025);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+  oscillator.connect(envelope);
+  envelope.connect(audioState.context.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.36);
+  audioState.musicStep = (audioState.musicStep + 1) % musicNotes.length;
+}
+
+async function toggleMusic() {
+  if (audioState.musicEnabled) {
+    audioState.musicEnabled = false;
+    window.clearInterval(audioState.musicTimer);
+    audioState.musicTimer = null;
+    try {
+      if (audioState.context?.state === "running") await audioState.context.suspend();
+      $("audio-status").textContent = audioState.voiceEnabled ? "Voice cues on" : "Audio off";
+    } catch (error) {
+      $("audio-status").textContent = `Music could not stop: ${error.message}`;
+    }
+    updateAudioButtons();
+    return;
+  }
+
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) {
+    $("audio-status").textContent = "Music is not supported in this browser.";
+    return;
+  }
+
+  try {
+    audioState.context ??= new AudioContextClass();
+    await audioState.context.resume();
+    audioState.musicEnabled = true;
+    playMusicNote();
+    audioState.musicTimer = window.setInterval(playMusicNote, 420);
+    $("audio-status").textContent = "Music on";
+  } catch (error) {
+    audioState.musicEnabled = false;
+    $("audio-status").textContent = `Music could not start: ${error.message}`;
+  }
+  updateAudioButtons();
+}
+
+function speak(text) {
+  if (!audioState.voiceEnabled) return;
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    $("audio-status").textContent = "Voice playback is not supported in this browser.";
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 1;
+  utterance.pitch = 1;
+  utterance.volume = 0.8;
+  window.speechSynthesis.speak(utterance);
+}
+
+function toggleVoice() {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    $("audio-status").textContent = "Voice playback is not supported in this browser.";
+    return;
+  }
+
+  audioState.voiceEnabled = !audioState.voiceEnabled;
+  if (!audioState.voiceEnabled) window.speechSynthesis.cancel();
+  updateAudioButtons();
+  $("audio-status").textContent = audioState.voiceEnabled
+    ? "Voice cues on"
+    : audioState.musicEnabled ? "Music on" : "Audio off";
+  if (audioState.voiceEnabled) speak("Voice cues enabled.");
+}
 
 const buttonNames = {
   0: "A", 1: "B", 2: "X", 3: "Y", 4: "LB", 5: "RB",
@@ -70,6 +200,8 @@ function listGamepads() {
 function configureAxisSelectors(pad) {
   if (state.mappedGamepadId !== pad.id) {
     state.mappedGamepadId = pad.id;
+    state.dpadCalibration = null;
+    state.dpadMap = null;
     const raw8BitDoId = pad.id.toLowerCase();
     // This controller reports its right stick on raw axes 2 and 5.
     state.rightAxes = pad.mapping === "standard"
@@ -87,6 +219,26 @@ function configureAxisSelectors(pad) {
     } catch (error) {
       console.warn("Could not read the saved controller axis mapping.", error);
     }
+    try {
+      const saved = JSON.parse(localStorage.getItem(`controller-lab-dpad-v1:${pad.id}`));
+      const valid = saved && dpadDirections.every(({ name }) => {
+        const mapping = saved[name];
+        if (mapping?.type === "button") {
+          return Number.isInteger(mapping.index) && mapping.index >= 0 && mapping.index < pad.buttons.length;
+        }
+        return mapping?.type === "axis" && Array.isArray(mapping.axes) &&
+          mapping.axes.length > 0 && mapping.axes.every(({ index, value }) =>
+            Number.isInteger(index) && index >= 0 && index < pad.axes.length && Number.isFinite(value),
+          );
+      });
+      if (valid) state.dpadMap = saved;
+    } catch (error) {
+      console.warn("Could not read the saved D-pad mapping.", error);
+    }
+    $("calibrate-dpad").disabled = false;
+    $("dpad-calibration-status").textContent = state.dpadMap
+      ? "Saved D-pad mapping loaded."
+      : "If directions do not light up, calibrate them once.";
   }
 
   for (const [dimension, elementId] of [["x", "right-x-axis"], ["y", "right-y-axis"]]) {
@@ -157,6 +309,84 @@ function finishRightStickCalibration() {
   }
 }
 
+function startDpadCalibration() {
+  if (!state.gamepad) {
+    $("dpad-calibration-status").textContent = "Connect a controller first.";
+    return;
+  }
+  state.dpadMap = null;
+  state.dpadCalibration = {
+    directionIndex: 0,
+    phase: "press",
+    baselineAxes: [...state.gamepad.axes],
+    baselineButtons: state.gamepad.buttons.map((button) => ({ pressed: button.pressed, value: button.value })),
+    mappings: {},
+  };
+  $("calibrate-dpad").disabled = true;
+  $("dpad-calibration-status").textContent = "Press and release D-pad Up.";
+}
+
+function finishDpadCalibration() {
+  const mappings = state.dpadCalibration.mappings;
+  state.dpadMap = mappings;
+  state.dpadCalibration = null;
+  $("calibrate-dpad").disabled = false;
+  $("dpad-calibration-status").textContent = "D-pad calibrated and saved.";
+  try {
+    localStorage.setItem(`controller-lab-dpad-v1:${state.gamepad.id}`, JSON.stringify(mappings));
+  } catch (error) {
+    console.warn("Could not save the D-pad mapping.", error);
+  }
+}
+
+function updateDpadCalibration(pad) {
+  const calibration = state.dpadCalibration;
+  if (!calibration) return;
+
+  const direction = dpadDirections[calibration.directionIndex];
+  if (calibration.phase === "press") {
+    const buttonIndex = pad.buttons.findIndex((button, index) =>
+      (button.pressed && !calibration.baselineButtons[index].pressed) ||
+      button.value - calibration.baselineButtons[index].value > 0.5,
+    );
+    if (buttonIndex >= 0) {
+      calibration.mappings[direction.name] = { type: "button", index: buttonIndex };
+      calibration.releasedButton = buttonIndex;
+    } else {
+      const changedAxes = pad.axes
+        .map((value, index) => ({ index, value }))
+        .filter(({ index, value }) => Math.abs(value - calibration.baselineAxes[index]) >= 0.1);
+      if (!changedAxes.length) return;
+      calibration.mappings[direction.name] = { type: "axis", axes: changedAxes };
+      calibration.releasedAxes = changedAxes.map(({ index }) => index);
+    }
+    calibration.phase = "release";
+    $("dpad-calibration-status").textContent = `Release D-pad ${direction.label}.`;
+    return;
+  }
+
+  const released = calibration.releasedButton !== undefined
+    ? !pad.buttons[calibration.releasedButton].pressed &&
+      pad.buttons[calibration.releasedButton].value <= calibration.baselineButtons[calibration.releasedButton].value + 0.2
+    : calibration.releasedAxes.every((index) =>
+      Math.abs(pad.axes[index] - calibration.baselineAxes[index]) < 0.08,
+    );
+  if (!released) return;
+
+  calibration.directionIndex += 1;
+  if (calibration.directionIndex >= dpadDirections.length) {
+    finishDpadCalibration();
+    return;
+  }
+  calibration.phase = "press";
+  calibration.baselineAxes = [...pad.axes];
+  calibration.baselineButtons = pad.buttons.map((button) => ({ pressed: button.pressed, value: button.value }));
+  calibration.releasedButton = undefined;
+  calibration.releasedAxes = undefined;
+  $("dpad-calibration-status").textContent =
+    `Press and release D-pad ${dpadDirections[calibration.directionIndex].label}.`;
+}
+
 function updateConnection() {
   const connected = Boolean(state.gamepad);
   $("connection-indicator").classList.toggle("connected", connected);
@@ -174,8 +404,11 @@ function updateConnection() {
     $("quick-buttons").textContent = "0 active";
     $("quick-triggers").textContent = "0% / 0%";
     state.calibration = null;
+    state.dpadCalibration = null;
     $("calibrate-right").disabled = false;
+    $("calibrate-dpad").disabled = false;
     $("calibration-status").textContent = "Axis mapping";
+    $("dpad-calibration-status").textContent = "Connect a controller to calibrate the D-pad.";
     if (state.level.active !== null) {
       state.level.active = null;
       state.level.progress = 0;
@@ -184,7 +417,19 @@ function updateConnection() {
       $("level-hold-fill").style.width = "0%";
       $("level-hold-time").textContent = "0.0 / 2.0 SEC";
     }
+    if (state.stickLevel.active !== null) {
+      state.stickLevel.active = null;
+      state.stickLevel.target = null;
+      state.stickLevel.progress = 0;
+      $("stick-level-status").textContent = "PAUSED";
+      $("stick-level-feedback").textContent = "Controller disconnected. Reconnect it to start again.";
+      $("stick-hold-fill").style.width = "0%";
+      $("stick-hold-time").textContent = "0.0 / 5.0 SEC";
+      renderStickLevelCards();
+    }
     updateTriggers(0, 0);
+    renderStickTriggerTargets(0, 0, null);
+    renderLevelTargets(0, 0, null);
     updateButtons(null);
     drawSticks(0, 0, 0, 0);
   }
@@ -237,19 +482,22 @@ function renderLevelCards() {
 
 function renderLevelTargets(lt, rt, definition) {
   for (const [key, value] of [["lt", lt], ["rt", rt]]) {
-    const target = definition.targets[key];
+    const target = definition?.targets[key];
     const row = $(`level-${key}-row`);
-    row.hidden = !target;
-    if (!target) continue;
-
     const percentage = value * 100;
-    const inRange = percentage >= target.min && percentage <= target.max;
-    row.classList.toggle("in-range", inRange);
+    const band = $(`level-${key}-band`);
+    const inRange = target && percentage >= target.min && percentage <= target.max;
+    row.classList.toggle("in-range", Boolean(inRange));
     $(`level-${key}-value`).textContent = `${Math.round(percentage)}%`;
     $(`level-${key}-fill`).style.width = `${percentage}%`;
-    $(`level-${key}-band`).style.left = `${target.min}%`;
-    $(`level-${key}-band`).style.width = `${target.max - target.min}%`;
-    $(`level-${key}-range`).textContent = `Target ${target.min}–${target.max}%`;
+    band.hidden = !target;
+    if (target) {
+      band.style.left = `${target.min}%`;
+      band.style.width = `${target.max - target.min}%`;
+    }
+    $(`level-${key}-range`).textContent = target
+      ? `Target ${target.min}–${target.max}%`
+      : "No active target";
   }
 }
 
@@ -270,13 +518,14 @@ function startLevel(index) {
   $("level-feedback").textContent = "Move the trigger into its target band to begin.";
   $("level-hold-fill").style.width = "0%";
   $("level-hold-time").textContent = "0.0 / 2.0 SEC";
+  speak(`${levels[index].title.replace(" · ", ". ")}. ${levels[index].instruction}`);
 }
 
 function updateLevelChallenge(lt, rt, timestamp) {
-  if (state.level.active === null) return;
-
-  const definition = levels[state.level.active];
+  const definition = state.level.active === null ? null : levels[state.level.active];
   renderLevelTargets(lt, rt, definition);
+  if (!definition) return;
+
   const inputs = { lt: lt * 100, rt: rt * 100 };
   const inRange = Object.entries(definition.targets).every(([key, target]) =>
     inputs[key] >= target.min && inputs[key] <= target.max,
@@ -300,13 +549,151 @@ function updateLevelChallenge(lt, rt, timestamp) {
       ? "Great control. The next level is unlocked."
       : "Course complete. You mastered all three trigger challenges.";
     $("level-feedback").textContent = finished + 1 < levels.length
-      ? `Level ${finished + 2} is ready when you are.`
-      : "All levels completed.";
+      ? `Level ${finished + 2} is starting now.`
+      : "Trigger levels complete. Starting the stick course.";
     renderLevelCards();
+    if (finished + 1 < levels.length) {
+      startLevel(finished + 1);
+    } else {
+      startStickLevel(0);
+    }
   } else {
     $("level-feedback").textContent = inRange
       ? "Steady… keep holding inside the target band."
       : "Adjust the active trigger(s) until each value is in range.";
+  }
+}
+
+function renderStickLevelCards() {
+  stickLevels.forEach((_, index) => {
+    const locked = index > state.stickLevel.completed;
+    const complete = index < state.stickLevel.completed;
+    const card = $(`stick-level-card-${index}`);
+    const button = document.querySelector(`.stick-level-start[data-stick-level="${index}"]`);
+    card.classList.toggle("is-locked", locked);
+    card.classList.toggle("is-complete", complete);
+    card.classList.toggle("is-active", state.stickLevel.active === index);
+    $(`stick-level-state-${index}`).textContent = locked ? "LOCKED" : complete ? "COMPLETE" : "READY";
+    button.disabled = locked;
+    button.textContent = locked ? "Locked" : complete ? "Play again" : `Start level ${index + 4}`;
+  });
+}
+
+function startStickLevel(index) {
+  if (!state.gamepad) {
+    $("stick-level-feedback").textContent = "Connect your controller before starting a level.";
+    return;
+  }
+  if (index > state.stickLevel.completed) return;
+
+  const definition = stickLevels[index];
+  state.stickLevel.active = index;
+  state.stickLevel.step = 0;
+  state.stickLevel.progress = 0;
+  state.stickLevel.lastTimestamp = 0;
+  state.stickLevel.target = stickTargetSpots[index % stickTargetSpots.length];
+  $("stick-level-title").textContent = definition.title;
+  $("stick-level-status").textContent = "IN PROGRESS";
+  const instructions = definition.triggerTargets
+    ? "Hold the left stick in each target zone while keeping LT at 35–45% and RT at 65–75%."
+    : `Move the ${definition.side} stick into the target zone and hold it steady for 5 seconds.`;
+  $("stick-level-instructions").textContent = instructions;
+  $("stick-target-count").textContent = `1 / ${definition.targets}`;
+  $("stick-hold-time").textContent = "0.0 / 5.0 SEC";
+  $("stick-hold-fill").style.width = "0%";
+  $("stick-level-feedback").textContent = "Move the stick dot into the highlighted target area.";
+  speak(`${definition.title.replace(" · ", ". ")}. ${instructions}`);
+  renderStickLevelCards();
+  const pad = navigator.getGamepads()[state.selectedIndex];
+  if (pad) {
+    drawSticks(
+      axisValue(pad, 0), axisValue(pad, 1),
+      axisValue(pad, state.rightAxes[0]), axisValue(pad, state.rightAxes[1]),
+    );
+  }
+}
+
+function renderStickTriggerTargets(lt, rt, definition) {
+  const targets = definition?.triggerTargets;
+  $("stick-trigger-targets").hidden = !targets;
+  if (!targets) return;
+
+  for (const [key, value] of [["lt", lt], ["rt", rt]]) {
+    const target = targets[key];
+    const row = $(`stick-${key}-row`);
+    const band = $(`stick-${key}-band`);
+    const percentage = value * 100;
+    const inRange = percentage >= target.min && percentage <= target.max;
+    row.classList.toggle("in-range", inRange);
+    $(`stick-${key}-value`).textContent = `${Math.round(percentage)}%`;
+    $(`stick-${key}-fill`).style.width = `${percentage}%`;
+    band.style.left = `${target.min}%`;
+    band.style.width = `${target.max - target.min}%`;
+    $(`stick-${key}-range`).textContent = `Target ${target.min}–${target.max}%`;
+  }
+}
+
+function updateStickChallenge(lx, ly, rx, ry, lt, rt, timestamp) {
+  const definition = state.stickLevel.active === null
+    ? null
+    : stickLevels[state.stickLevel.active];
+  renderStickTriggerTargets(lt, rt, definition);
+  if (!definition) return;
+
+  const [x, y] = definition.side === "left" ? [lx, ly] : [rx, ry];
+  const stickInTarget = Math.hypot(x - state.stickLevel.target.x, y - state.stickLevel.target.y) <= 0.18;
+  const triggersInRange = !definition.triggerTargets ||
+    Object.entries(definition.triggerTargets).every(([key, target]) => {
+      const value = (key === "lt" ? lt : rt) * 100;
+      return value >= target.min && value <= target.max;
+    });
+  const inTarget = stickInTarget && triggersInRange;
+  const elapsed = state.stickLevel.lastTimestamp
+    ? Math.min((timestamp - state.stickLevel.lastTimestamp) / 1000, 0.1)
+    : 0;
+  state.stickLevel.lastTimestamp = timestamp;
+  state.stickLevel.progress = inTarget ? state.stickLevel.progress + elapsed : 0;
+  const progress = Math.min(state.stickLevel.progress / 5, 1);
+  $("stick-hold-fill").style.width = `${progress * 100}%`;
+  $("stick-hold-time").textContent = `${Math.min(state.stickLevel.progress, 5).toFixed(1)} / 5.0 SEC`;
+
+  if (state.stickLevel.progress >= 5) {
+    state.stickLevel.step += 1;
+    state.stickLevel.progress = 0;
+    state.stickLevel.lastTimestamp = timestamp;
+    $("stick-hold-fill").style.width = "0%";
+    $("stick-hold-time").textContent = "0.0 / 5.0 SEC";
+    if (state.stickLevel.step >= definition.targets) {
+      const finished = state.stickLevel.active;
+      state.stickLevel.completed = Math.max(state.stickLevel.completed, finished + 1);
+      state.stickLevel.active = null;
+      state.stickLevel.target = null;
+      $("stick-target-count").textContent = `${definition.targets} / ${definition.targets}`;
+      renderStickLevelCards();
+      if (finished + 1 < stickLevels.length) {
+        startStickLevel(finished + 1);
+      } else {
+        $("stick-level-title").textContent = "Stick level complete!";
+        $("stick-level-status").textContent = "COMPLETE";
+        $("stick-level-instructions").textContent = "You completed all stick and trigger challenges.";
+        $("stick-level-feedback").textContent = "All challenge levels completed.";
+        speak("Course complete. All six levels completed. Great job.");
+      }
+      return;
+    }
+
+    state.stickLevel.target = stickTargetSpots[
+      (state.stickLevel.active + state.stickLevel.step) % stickTargetSpots.length
+    ];
+    $("stick-target-count").textContent = `${state.stickLevel.step + 1} / ${definition.targets}`;
+    $("stick-level-feedback").textContent = `Target moved. Track spot ${state.stickLevel.step + 1}.`;
+    speak(`Target ${state.stickLevel.step + 1} of ${definition.targets}.`);
+  } else {
+    $("stick-level-feedback").textContent = inTarget
+      ? "Nice. Hold steady until the target moves."
+      : !stickInTarget
+        ? "Move the stick dot into the highlighted target area."
+        : "Keep LT at 35–45% and RT at 65–75% while holding the stick in the target.";
   }
 }
 
@@ -316,9 +703,9 @@ function updateButtons(pad) {
     pad.id.toLowerCase().includes("2dc8") &&
     pad.id.toLowerCase().includes("301b");
   const buttonIndexes = raw8BitDo
-    ? { 0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 6, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15 }
-    : Object.fromEntries(padButtons.map((_, index) => [index, index]));
-  const pressed = padButtons.filter((button) => button.pressed || button.value > 0.5).length;
+    ? { 0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 6, 8: 8, 9: 9, 10: 10, 11: 11 }
+    : Object.fromEntries(padButtons.map((_, index) => [index, index]).filter(([index]) => index < 12 || index > 15));
+  let pressed = padButtons.filter((button) => button.pressed || button.value > 0.5).length;
 
   Object.entries(buttonIndexes).forEach(([semanticIndex, rawIndex]) => {
     const button = padButtons[rawIndex];
@@ -333,6 +720,31 @@ function updateButtons(pad) {
       el.classList.toggle("pressed", isPressed);
     });
   });
+
+  dpadDirections.forEach(({ name, label, semanticIndex }) => {
+    const mapping = state.dpadMap?.[name];
+    let isPressed = false;
+    if (mapping?.type === "button") {
+      const button = padButtons[mapping.index];
+      isPressed = Boolean(button && (button.pressed || button.value > 0.5));
+    } else if (mapping?.type === "axis") {
+      isPressed = Boolean(pad) && mapping.axes.every(({ index, value }) =>
+        Math.abs(pad.axes[index] - value) < 0.06,
+      );
+      if (isPressed) pressed += 1;
+    } else {
+      const button = padButtons[semanticIndex];
+      isPressed = Boolean(button && (button.pressed || button.value > 0.5));
+    }
+
+    if (isPressed) {
+      state.lastPressed = `D-pad ${label}`;
+      state.lastButtonValue = "1.00";
+    }
+    document.querySelectorAll(`[data-button="${semanticIndex}"]`).forEach((el) => {
+      el.classList.toggle("pressed", isPressed);
+    });
+  });
   $("pressed-count").textContent = String(pressed);
   $("quick-buttons").textContent = `${pressed} active`;
   $("button-summary").textContent = `${pressed} pressed`;
@@ -341,7 +753,7 @@ function updateButtons(pad) {
   $("hold-value").textContent = state.lastButtonValue;
 }
 
-function drawStick(canvas, x, y, points) {
+function drawStick(canvas, x, y, points, target = null) {
   const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   const size = Math.max(100, Math.floor(rect.width));
@@ -382,6 +794,18 @@ function drawStick(canvas, x, y, points) {
     ctx.stroke();
   }
 
+  if (target) {
+    const targetX = center + target.x * radius;
+    const targetY = center + target.y * radius;
+    ctx.fillStyle = "rgba(232, 219, 49, 0.13)";
+    ctx.strokeStyle = "rgba(232, 219, 49, 0.95)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(targetX, targetY, radius * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   const px = center + x * radius;
   const py = center + y * radius;
   ctx.fillStyle = "rgba(242, 43, 92, 0.16)";
@@ -403,8 +827,18 @@ function drawStick(canvas, x, y, points) {
 }
 
 function drawSticks(lx, ly, rx, ry) {
-  drawStick($("left-canvas"), lx, ly, state.traces.left);
-  drawStick($("right-canvas"), rx, ry, state.traces.right);
+  const active = state.stickLevel.active === null ? null : stickLevels[state.stickLevel.active];
+  const leftTarget = active?.side === "left" ? state.stickLevel.target : null;
+  const rightTarget = active?.side === "right" ? state.stickLevel.target : null;
+  drawStick($("left-canvas"), lx, ly, state.traces.left, leftTarget);
+  drawStick($("right-canvas"), rx, ry, state.traces.right, rightTarget);
+  drawStick(
+    $("stick-target-canvas"),
+    active?.side === "right" ? rx : lx,
+    active?.side === "right" ? ry : ly,
+    active?.side === "right" ? state.traces.right : state.traces.left,
+    state.stickLevel.target,
+  );
   $("left-readout").innerHTML = `X <b>${lx.toFixed(2)}</b> &nbsp; Y <b>${ly.toFixed(2)}</b>`;
   $("right-readout").innerHTML = `X <b>${rx.toFixed(2)}</b> &nbsp; Y <b>${ry.toFixed(2)}</b>`;
 
@@ -469,7 +903,9 @@ function animationFrame(timestamp) {
 
       const [lt, rt] = getTriggerValues(pad);
       updateTriggers(lt, rt);
+      updateStickChallenge(lx, ly, rx, ry, lt, rt, timestamp);
       updateLevelChallenge(lt, rt, timestamp);
+      updateDpadCalibration(pad);
       updateButtons(pad);
     } else {
       listGamepads();
@@ -499,8 +935,11 @@ document.querySelectorAll(".nav-link").forEach((button) => {
 document.querySelectorAll("[data-go]").forEach((button) => {
   button.addEventListener("click", () => switchView(button.dataset.go));
 });
-document.querySelectorAll(".level-start").forEach((button) => {
+document.querySelectorAll(".level-start[data-level]").forEach((button) => {
   button.addEventListener("click", () => startLevel(Number(button.dataset.level)));
+});
+document.querySelectorAll(".stick-level-start").forEach((button) => {
+  button.addEventListener("click", () => startStickLevel(Number(button.dataset.stickLevel)));
 });
 $("controller-select").addEventListener("change", (event) => {
   state.selectedIndex = Number(event.target.value);
@@ -511,6 +950,9 @@ $("controller-select").addEventListener("change", (event) => {
 $("right-x-axis").addEventListener("change", (event) => setRightAxis("x", event.target.value));
 $("right-y-axis").addEventListener("change", (event) => setRightAxis("y", event.target.value));
 $("calibrate-right").addEventListener("click", startRightStickCalibration);
+$("calibrate-dpad").addEventListener("click", startDpadCalibration);
+$("music-toggle").addEventListener("click", () => { void toggleMusic(); });
+$("voice-toggle").addEventListener("click", toggleVoice);
 $("connect-button").addEventListener("click", () => {
   if (!("getGamepads" in navigator)) {
     $("connection-detail").textContent = "This browser does not support the Gamepad API. Try a current version of Chrome or Edge.";
@@ -537,7 +979,16 @@ window.addEventListener("resize", () => {
     axisValue(state.gamepad, state.rightAxes[0]), axisValue(state.gamepad, state.rightAxes[1]),
   );
 });
+const hasAudioContext = Boolean(window.AudioContext || window.webkitAudioContext);
+const hasSpeechSynthesis = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+$("music-toggle").disabled = !hasAudioContext;
+$("voice-toggle").disabled = !hasSpeechSynthesis;
+if (!hasAudioContext || !hasSpeechSynthesis) {
+  $("audio-status").textContent = "Some audio features are unavailable in this browser.";
+}
+updateAudioButtons();
 renderLevelCards();
+renderStickLevelCards();
 listGamepads();
 drawSticks(0, 0, 0, 0);
 requestAnimationFrame(animationFrame);
